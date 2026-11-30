@@ -76,5 +76,21 @@ class PromiseTests(unittest.TestCase):
         result=run(self.path,'snapshot',dict(event_id='late',id='late',version=1,parent='root',generation=1,
                                              checksum='new',captured_at=9))
         self.assertEqual(result['reason'],'time_regression')
+    def test_exercise_cannot_predate_promise_issuance(self):
+        self.promise()
+        result=run(self.path,'exercise',dict(event_id='retro',id='retro',version=1,promise_id='p1',
+                                             at_time=19,expected_checksum='a-hash'))
+        self.assertEqual(result['reason'],'exercise_before_promise')
+    def test_promise_identity_cannot_switch_snapshot_branch(self):
+        self.promise()
+        changed=run(self.path,'promise',dict(event_id='switch',id='p1',version=2,
+                                             snapshot_id='b',issued_at=21,expires_at=110))
+        self.assertEqual(changed['reason'],'promise_snapshot_changed')
+    def test_suspended_promise_keeps_ancestor_debt_until_release(self):
+        self.promise()
+        run(self.path,'exercise',dict(event_id='failed',id='failed',version=1,promise_id='p1',
+                                      at_time=25,expected_checksum='wrong'))
+        result=run(self.path,'delete',dict(event_id='delete',id='d',version=1,snapshot_id='a',at=26))
+        self.assertEqual(result['reason'],'active_promise_debt')
 
 if __name__=='__main__':unittest.main()

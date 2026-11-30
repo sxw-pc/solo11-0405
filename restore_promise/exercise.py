@@ -7,6 +7,9 @@ from .promise import digest
 def run(con,p):
     promise=row(con,'SELECT * FROM promises WHERE id=?',(p['promise_id'],))
     if not promise:return {'status':'rejected','reason':'unknown_promise'}
+    if promise['state']=='released':return {'status':'rejected','reason':'promise_released'}
+    if p['at_time']<promise['issued_at']:
+        return {'status':'rejected','reason':'exercise_before_promise'}
     if p['at_time']>promise['expires_at']:
         return {'status':'rejected','reason':'promise_expired'}
     chain,error=ancestors(con,promise['snapshot_id'])

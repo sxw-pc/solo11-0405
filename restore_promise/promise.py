@@ -16,6 +16,8 @@ def issue(con,p):
     old=row(con,'SELECT * FROM promises WHERE id=?',(p['id'],))
     if old and p['version']<=old['version']:
         return {'status':'rejected','reason':'stale_promise_version'}
+    if old and old['snapshot_id']!=p['snapshot_id']:
+        return {'status':'rejected','reason':'promise_snapshot_changed'}
     if old and old['state']=='suspended':
         latest=row(con,'SELECT * FROM exercises WHERE promise_id=? ORDER BY at_time DESC,id DESC LIMIT 1',(p['id'],))
         if not latest or latest['status']!='passed':
@@ -33,7 +35,7 @@ def issue(con,p):
 
 def active_debts(con,snapshot_id,at):
     return rows(con,'''SELECT d.promise_id,p.version,p.expires_at,p.state FROM promise_debts d
-        JOIN promises p ON p.id=d.promise_id WHERE d.ancestor_id=? AND p.state='active'
+        JOIN promises p ON p.id=d.promise_id WHERE d.ancestor_id=? AND p.state IN ('active','suspended')
         AND p.expires_at>? ORDER BY d.promise_id''',(snapshot_id,at))
 
 def release(con,p):
