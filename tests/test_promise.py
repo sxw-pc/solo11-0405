@@ -65,5 +65,16 @@ class PromiseTests(unittest.TestCase):
         renewed=run(self.path,'promise',dict(event_id='renew',id='p1',version=2,snapshot_id='a',issued_at=27,expires_at=120))
         self.assertEqual(renewed['status'],'active')
         with database(self.path) as con:self.assertIn('proof_for_old_promise_version',report(con,'p1',28)['reasons'])
+    def test_promise_extension_blocks_prepared_deletion(self):
+        self.promise(expires=30)
+        prepared=run(self.path,'delete',dict(event_id='prep',id='intent',version=1,snapshot_id='a',at=31,prepare_only=True))
+        self.assertEqual(prepared['status'],'prepared')
+        run(self.path,'promise',dict(event_id='extend',id='p1',version=2,snapshot_id='a',issued_at=29,expires_at=100))
+        resumed=run(self.path,'delete',dict(event_id='resume',id='intent',version=1,snapshot_id='a',at=31))
+        self.assertEqual(resumed['reason'],'active_promise_debt')
+    def test_capture_time_regression_rejects_new_recovery_point(self):
+        result=run(self.path,'snapshot',dict(event_id='late',id='late',version=1,parent='root',generation=1,
+                                             checksum='new',captured_at=9))
+        self.assertEqual(result['reason'],'time_regression')
 
 if __name__=='__main__':unittest.main()
