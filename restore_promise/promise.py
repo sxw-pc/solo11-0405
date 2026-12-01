@@ -7,6 +7,14 @@ def digest(chain):
     payload=[(n['id'],n['parent'],n['generation'],n['checksum'],n['captured_at'],n['state']) for n in chain]
     return hashlib.sha256(json.dumps(payload,separators=(',',':')).encode()).hexdigest()
 
+def proof_bound_to_version(evidence,promise):
+    """Evidence may only vouch for the promise version that produced it.
+
+    The read view a proof links to is itself keyed by (promise id, version), so
+    an older version's exercise can never be presented for a newer one.
+    """
+    return evidence.get('promise_version')==promise['version']
+
 def issue(con,p):
     chain,error=ancestors(con,p['snapshot_id'])
     if error:return {'status':'rejected','reason':error}
