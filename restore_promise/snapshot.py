@@ -1,4 +1,26 @@
+import hashlib,json
 from .store import row,rows,decision
+
+def image_digest(entries):
+    payload=json.dumps(sorted([list(entry) for entry in entries]),separators=(',',':'))
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+def group_digest(members):
+    payload=json.dumps(sorted([list(member) for member in members]),separators=(',',':'))
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+def accept_group(con,snapshot_id,parent,captured_at,members):
+    """Bind the sealed member images of a completed capture to a recovery
+    point the existing snapshot chain can reference."""
+    checksum=group_digest([(m['volume_id'],m['checksum']) for m in members])
+    if parent:
+        chain,error=ancestors(con,parent)
+        if error:return {'status':'rejected','reason':error}
+        generation=chain[0]['generation']+1
+    else:
+        generation=0
+    return accept(con,{'id':snapshot_id,'parent':parent,'generation':generation,
+                       'checksum':checksum,'captured_at':captured_at})
 
 def ancestors(con,snapshot_id):
     chain=[]; seen=set(); cursor=snapshot_id

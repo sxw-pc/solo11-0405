@@ -27,6 +27,27 @@ CREATE TABLE IF NOT EXISTS promise_debts(promise_id TEXT NOT NULL, ancestor_id T
  expires_at INTEGER NOT NULL, PRIMARY KEY(promise_id,ancestor_id));
 CREATE TABLE IF NOT EXISTS exercises(id TEXT PRIMARY KEY,promise_id TEXT NOT NULL,
  at_time INTEGER NOT NULL,status TEXT NOT NULL,evidence TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS volumes(id TEXT PRIMARY KEY, created_at INTEGER NOT NULL,
+ frozen_by TEXT);
+CREATE TABLE IF NOT EXISTS kv(volume_id TEXT NOT NULL, key TEXT NOT NULL,
+ value INTEGER NOT NULL, PRIMARY KEY(volume_id,key));
+CREATE TABLE IF NOT EXISTS transactions(id TEXT PRIMARY KEY, state TEXT NOT NULL,
+ ops TEXT NOT NULL, undo TEXT NOT NULL, applied TEXT NOT NULL,
+ prepared_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS captures(id TEXT PRIMARY KEY, state TEXT NOT NULL,
+ volumes TEXT NOT NULL, parent TEXT, snapshot_id TEXT, cut_at INTEGER,
+ checksum TEXT, started_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+ evidence TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS capture_members(capture_id TEXT NOT NULL,
+ volume_id TEXT NOT NULL, state TEXT NOT NULL, checksum TEXT,
+ frozen_at INTEGER, copied_at INTEGER, thawed_at INTEGER,
+ PRIMARY KEY(capture_id,volume_id));
+CREATE TABLE IF NOT EXISTS capture_images(capture_id TEXT NOT NULL,
+ volume_id TEXT NOT NULL, key TEXT NOT NULL, value INTEGER NOT NULL,
+ PRIMARY KEY(capture_id,volume_id,key));
+CREATE TABLE IF NOT EXISTS capture_events(id INTEGER PRIMARY KEY,
+ capture_id TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL,
+ detail TEXT NOT NULL);
 """
 
 @contextmanager
