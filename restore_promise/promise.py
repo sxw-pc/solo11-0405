@@ -1,7 +1,7 @@
 """Time-bounded promise debt across every snapshot ancestor."""
 import hashlib,json
 from .store import row,rows,decision
-from .snapshot import ancestors
+from .snapshot import ancestors,reconstruct_chain
 
 def digest(chain):
     payload=[(n['id'],n['parent'],n['generation'],n['checksum'],n['captured_at'],n['state']) for n in chain]
@@ -13,6 +13,13 @@ def issue(con,p):
     if any(n['state']!='active' for n in chain):return {'status':'rejected','reason':'deleted_ancestor'}
     if p['issued_at']<chain[0]['captured_at'] or p['expires_at']<=p['issued_at']:
         return {'status':'rejected','reason':'invalid_promise_window'}
+    # A promise over encoded content is only issueable while the chain is
+    # actually reconstructable by registered, active interpreters.
+    view=reconstruct_chain(con,chain)
+    if view.get('error'):
+        return {'status':'rejected','reason':view['error'],
+                'snapshot_id':view.get('snapshot_id')}
+    logical_digest=view['nodes'][0]['logical_digest'] if view['nodes'] else None
     old=row(con,'SELECT * FROM promises WHERE id=?',(p['id'],))
     if old and p['version']<=old['version']:
         return {'status':'rejected','reason':'stale_promise_version'}
@@ -23,8 +30,8 @@ def issue(con,p):
         if not latest or latest['status']!='passed':
             return {'status':'rejected','reason':'fresh_exercise_required'}
     chain_hash=digest(chain)
-    con.execute('INSERT INTO promises VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET snapshot_id=excluded.snapshot_id,version=excluded.version,issued_at=excluded.issued_at,expires_at=excluded.expires_at,state=excluded.state,chain_digest=excluded.chain_digest',
-                (p['id'],p['snapshot_id'],p['version'],p['issued_at'],p['expires_at'],'active',chain_hash))
+    con.execute('INSERT INTO promises VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET snapshot_id=excluded.snapshot_id,version=excluded.version,issued_at=excluded.issued_at,expires_at=excluded.expires_at,state=excluded.state,chain_digest=excluded.chain_digest,logical_digest=excluded.logical_digest',
+                (p['id'],p['snapshot_id'],p['version'],p['issued_at'],p['expires_at'],'active',chain_hash,logical_digest))
     con.execute('DELETE FROM promise_debts WHERE promise_id=?',(p['id'],))
     for ancestor in chain:
         con.execute('INSERT INTO promise_debts VALUES(?,?,?)',(p['id'],ancestor['id'],p['expires_at']))
