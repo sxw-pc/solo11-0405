@@ -1,7 +1,12 @@
 """Durable snapshot lineage and decision journal."""
+import contextvars
 import json
 import sqlite3
 from contextlib import contextmanager
+
+# Optional cold/hot rehydration engine injected by the command boundary.
+# When unset, the legacy ledger-only semantics stay exactly as before.
+engine_var = contextvars.ContextVar('rehydration_engine', default=None)
 
 SCHEMA = """
 PRAGMA foreign_keys=ON;

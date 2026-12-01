@@ -1,6 +1,6 @@
 """Time-bounded promise debt across every snapshot ancestor."""
 import hashlib,json
-from .store import row,rows,decision
+from .store import row,rows,decision,engine_var
 from .snapshot import ancestors
 
 def digest(chain):
@@ -23,6 +23,14 @@ def issue(con,p):
         if not latest or latest['status']!='passed':
             return {'status':'rejected','reason':'fresh_exercise_required'}
     chain_hash=digest(chain)
+    engine=engine_var.get()
+    rehydration=None
+    if engine is not None:
+        # The whole ancestor chain must exist as real cold fragments before
+        # a promise can be made; the rehydration task is versioned so a
+        # renewed promise is adjudicated against its own new deadline.
+        task_id=engine.open_promise_task(p['snapshot_id'],p['id'],p['version'],chain)
+        rehydration={'task_id':task_id}
     con.execute('INSERT INTO promises VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET snapshot_id=excluded.snapshot_id,version=excluded.version,issued_at=excluded.issued_at,expires_at=excluded.expires_at,state=excluded.state,chain_digest=excluded.chain_digest',
                 (p['id'],p['snapshot_id'],p['version'],p['issued_at'],p['expires_at'],'active',chain_hash))
     con.execute('DELETE FROM promise_debts WHERE promise_id=?',(p['id'],))
@@ -30,6 +38,7 @@ def issue(con,p):
         con.execute('INSERT INTO promise_debts VALUES(?,?,?)',(p['id'],ancestor['id'],p['expires_at']))
     result={'status':'active','chain':[x['id'] for x in chain],'debt_count':len(chain),
             'chain_digest':chain_hash,'expires_at':p['expires_at']}
+    if rehydration:result['rehydration']=rehydration
     decision(con,p['snapshot_id'],'time-bounded promise debt','active',result)
     return result
 
@@ -43,7 +52,14 @@ def release(con,p):
     if not promise:return {'status':'rejected','reason':'unknown_promise'}
     if p['version']<=promise['version']:return {'status':'rejected','reason':'stale_release'}
     con.execute('UPDATE promises SET state="released",version=? WHERE id=?',(p['version'],p['id']))
+    engine=engine_var.get()
+    released=None
+    if engine is not None:
+        # Refund this caller's hot claims once.  Residents shared with
+        # another branch survive because they are reference counted.
+        released=engine.release_promise(p['id'])
     result={'status':'released','debt_count':len(rows(con,'SELECT * FROM promise_debts WHERE promise_id=?',(p['id'],)))}
+    if released is not None:result['rehydration_releases']=released
     decision(con,promise['snapshot_id'],'promise release','released',result)
     return result
 
