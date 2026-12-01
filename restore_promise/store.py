@@ -27,6 +27,17 @@ CREATE TABLE IF NOT EXISTS promise_debts(promise_id TEXT NOT NULL, ancestor_id T
  expires_at INTEGER NOT NULL, PRIMARY KEY(promise_id,ancestor_id));
 CREATE TABLE IF NOT EXISTS exercises(id TEXT PRIMARY KEY,promise_id TEXT NOT NULL,
  at_time INTEGER NOT NULL,status TEXT NOT NULL,evidence TEXT NOT NULL);
+-- 祖先债务索引：每个祖先一条带成员证明（链位置+链摘要）的期限结构。
+-- 原始 promises 表与 release/renew 事件是事实来源，本表只是可局部重建的物化视图。
+CREATE TABLE IF NOT EXISTS debt_index(promise_id TEXT NOT NULL, ancestor_id TEXT NOT NULL,
+ position INTEGER NOT NULL, expires_at INTEGER NOT NULL, state TEXT NOT NULL,
+ chain_digest TEXT NOT NULL, PRIMARY KEY(promise_id,ancestor_id));
+CREATE TABLE IF NOT EXISTS debt_watermark(promise_id TEXT PRIMARY KEY, version INTEGER NOT NULL,
+ state TEXT NOT NULL, expires_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS debt_coverage(delete_id TEXT PRIMARY KEY, snapshot_id TEXT NOT NULL,
+ fingerprint TEXT NOT NULL, blocking TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS debt_stats(name TEXT PRIMARY KEY, value INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_debt_index_ancestor ON debt_index(ancestor_id);
 """
 
 @contextmanager
